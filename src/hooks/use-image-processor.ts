@@ -1,9 +1,23 @@
 "use client";
 
-import { useReducer, useCallback, useRef, useEffect } from "react";
+import { useReducer, useCallback, useRef, useEffect, createElement } from "react";
 import type { ImageItem, ProcessingSettings, ImageStatus, OutputFormat } from "@/types";
 import { FORMAT_QUALITY_DEFAULTS, FORMAT_EXTENSIONS, MAX_CONCURRENT } from "@/lib/constants";
 import { toast } from "sonner";
+
+function showErrorToast(filename: string, message: string) {
+  const fullMessage = `Failed to process ${filename}: ${message}`;
+  toast.error(fullMessage, {
+    duration: Infinity,
+    action: {
+      label: "Copy",
+      onClick: () => {
+        navigator.clipboard.writeText(fullMessage);
+        toast.success("Error copied to clipboard", { duration: 2000 });
+      },
+    },
+  });
+}
 
 // State
 interface State {
@@ -184,7 +198,7 @@ export function useImageProcessor() {
           id: item.id,
           updates: { status: "error", error: message },
         });
-        toast.error(`Failed to process ${item.file.name}: ${message}`);
+        showErrorToast(item.file.name, message);
       }
     },
     []

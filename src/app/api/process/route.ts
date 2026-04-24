@@ -64,9 +64,20 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("Processing error:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Processing failed" },
-      { status: 500 }
-    );
+
+    let message = error instanceof Error ? error.message : "Processing failed";
+
+    // Detect missing HEIC/HEIF codec support in Sharp/libheif
+    if (
+      message.includes("heif") ||
+      message.includes("heic") ||
+      message.includes("compression format has not been built in")
+    ) {
+      message =
+        "HEIC/HEIF support is not available. The server is missing the libheif codec plugin. " +
+        "Try converting your HEIC files to JPEG or PNG using another tool first, then compress them here.";
+    }
+
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

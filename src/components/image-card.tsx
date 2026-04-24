@@ -2,7 +2,8 @@
 
 import type { ImageItem } from "@/types";
 import { formatFileSize, getCompressionRatio } from "@/lib/utils";
-import { Download, Check } from "lucide-react";
+import { Download, Check, AlertTriangle, Copy } from "lucide-react";
+import { toast } from "sonner";
 
 interface ImageCardProps {
   image: ImageItem;
@@ -27,6 +28,14 @@ export function ImageCard({ image, showDetails, onToggleSelect, onDownload }: Im
     onToggleSelect(image.id);
   };
 
+  const handleCopyError = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (image.error) {
+      navigator.clipboard.writeText(image.error);
+      toast.success("Error copied to clipboard", { duration: 2000 });
+    }
+  };
+
   return (
     <div className="relative cursor-pointer group">
       {/* Image preview */}
@@ -34,12 +43,31 @@ export function ImageCard({ image, showDetails, onToggleSelect, onDownload }: Im
         className="relative aspect-square rounded-lg overflow-hidden bg-pulp-surface"
         onClick={handleClick}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={image.processedUrl || image.previewUrl}
-          alt={image.filename}
-          className="w-full h-full object-cover"
-        />
+        {isError ? (
+          /* Error placeholder — no broken <img> */
+          <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-4 bg-pulp-surface">
+            <div className="w-10 h-10 rounded-full bg-pulp-error/10 flex items-center justify-center">
+              <AlertTriangle className="w-5 h-5 text-pulp-error" />
+            </div>
+            <span className="text-xs text-pulp-text-muted text-center leading-relaxed line-clamp-3">
+              {image.error || "Processing failed"}
+            </span>
+            <button
+              onClick={handleCopyError}
+              className="flex items-center gap-1.5 text-[11px] text-pulp-text-muted hover:text-white transition-colors mt-1"
+            >
+              <Copy className="w-3 h-3" />
+              Copy error
+            </button>
+          </div>
+        ) : (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={image.processedUrl || image.previewUrl}
+            alt={image.filename}
+            className="w-full h-full object-cover"
+          />
+        )}
 
         {/* Selection circle */}
         <button
@@ -61,9 +89,9 @@ export function ImageCard({ image, showDetails, onToggleSelect, onDownload }: Im
           <div className="absolute inset-0 border-2 border-pulp-accent rounded-lg pointer-events-none z-10" />
         )}
 
-        {/* Error overlay */}
+        {/* Error border — subtle, not the old red overlay */}
         {isError && (
-          <div className="absolute inset-0 bg-pulp-error/20 border border-pulp-error pointer-events-none z-10" />
+          <div className="absolute inset-0 border border-pulp-error/40 rounded-lg pointer-events-none z-10" />
         )}
 
         {/* Processing spinner */}
@@ -73,31 +101,29 @@ export function ImageCard({ image, showDetails, onToggleSelect, onDownload }: Im
           </div>
         )}
 
-        {/* Hover overlay with stats */}
-        <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 p-4 text-center">
-          {isDone && image.processedSize != null ? (
-            <>
-              <div className="text-xs font-semibold uppercase tracking-wide text-pulp-success mb-2">
-                Compressed
+        {/* Hover overlay with stats (only for done/processing — error state already shows info) */}
+        {!isError && (
+          <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 p-4 text-center">
+            {isDone && image.processedSize != null ? (
+              <>
+                <div className="text-xs font-semibold uppercase tracking-wide text-pulp-success mb-2">
+                  Compressed
+                </div>
+                <div className="text-xs text-pulp-text-secondary mb-1">
+                  {formatFileSize(image.originalSize)} → {formatFileSize(image.processedSize)}
+                </div>
+                <div className="text-sm font-semibold text-white">
+                  {getCompressionRatio(image.originalSize, image.processedSize)} smaller
+                </div>
+                <Download className="w-5 h-5 text-white mt-2" />
+              </>
+            ) : (
+              <div className="text-xs font-semibold uppercase tracking-wide text-pulp-accent">
+                Processing...
               </div>
-              <div className="text-xs text-pulp-text-secondary mb-1">
-                {formatFileSize(image.originalSize)} → {formatFileSize(image.processedSize)}
-              </div>
-              <div className="text-sm font-semibold text-white">
-                {getCompressionRatio(image.originalSize, image.processedSize)} smaller
-              </div>
-              <Download className="w-5 h-5 text-white mt-2" />
-            </>
-          ) : isError ? (
-            <div className="text-xs font-semibold uppercase tracking-wide text-pulp-error">
-              {image.error || "Error"}
-            </div>
-          ) : (
-            <div className="text-xs font-semibold uppercase tracking-wide text-pulp-accent">
-              Processing...
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* File info */}
@@ -111,7 +137,7 @@ export function ImageCard({ image, showDetails, onToggleSelect, onDownload }: Im
           </span>
         )}
         {isError && (
-          <span className="text-sm font-medium text-pulp-error ml-2">Error</span>
+          <span className="text-xs font-medium text-pulp-error/70 ml-2">Failed</span>
         )}
       </div>
 

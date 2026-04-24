@@ -31,6 +31,7 @@ export default function RootLayout({
         {children}
         <Toaster
           position="bottom-right"
+          closeButton
           toastOptions={{
             style: {
               background: "rgba(255,255,255,0.1)",
