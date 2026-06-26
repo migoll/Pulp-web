@@ -1,6 +1,6 @@
 "use client";
 
-import { useReducer, useCallback, useRef, useEffect, createElement } from "react";
+import { useReducer, useCallback, useRef, useEffect } from "react";
 import type { ImageItem, ProcessingSettings, ImageStatus, OutputFormat } from "@/types";
 import { FORMAT_QUALITY_DEFAULTS, FORMAT_EXTENSIONS, MAX_CONCURRENT } from "@/lib/constants";
 import { toast } from "sonner";
