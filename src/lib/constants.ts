@@ -8,6 +8,8 @@ export const SUPPORTED_IMAGE_TYPES: Record<string, string[]> = {
   "image/tiff": [".tiff", ".tif"],
   "image/gif": [".gif"],
   "image/bmp": [".bmp"],
+  // HEIC/HEIF often arrive with an empty MIME type, so the extensions below are
+  // what actually let the file picker accept them.
   "image/heic": [".heic"],
   "image/heif": [".heif"],
 };

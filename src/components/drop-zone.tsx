@@ -62,7 +62,7 @@ export function DropZone({ onDrop, isProcessing, compact }: DropZoneProps) {
               : "Drag & drop images here, or click to select"}
           </p>
           <p className="text-pulp-text-muted text-sm">
-            Supports JPEG, PNG, WebP, AVIF, TIFF, GIF, BMP, HEIC
+            Supports JPEG, PNG, WebP, AVIF, TIFF, GIF, HEIC, BMP
           </p>
         </>
       )}
