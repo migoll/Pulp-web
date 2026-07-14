@@ -12,6 +12,7 @@ interface ProcessRequest {
   id: string;
   input: ArrayBuffer;
   settings: ProcessingSettings;
+  wasmBaseUrl: string;
 }
 
 interface ProcessSuccess {
@@ -31,31 +32,49 @@ interface ProcessFailure {
   unavailable?: boolean;
 }
 
-// Keep the codec runtime as a static classic-worker asset. Bundling it makes
-// Next recursively transform wasm-vips' own pthread workers, which is both
-// slow and invalidates the relative URLs used for its WASM modules.
-importScripts("/wasm-vips/vips.js");
+type VipsInstance = Awaited<ReturnType<typeof VipsFactory>>;
 
-const vipsConfig: NonNullable<Parameters<typeof VipsFactory>[0]> & {
-  INITIAL_MEMORY: number;
-} = {
-  // One shared WASM heap is used by libvips and its pthread workers. 512 MiB
-  // leaves enough headroom for high-resolution photos without reserving the
-  // library's 1 GiB browser default.
-  INITIAL_MEMORY: 512 * 1024 * 1024,
-  // JXL and SVG are not accepted inputs, so avoid downloading their plugins.
-  dynamicLibraries: ["vips-heif.wasm"],
-  locateFile: (file) => `/wasm-vips/${file}`,
-  mainScriptUrlOrBlob: "/wasm-vips/vips.js",
-};
+let vipsPromise: Promise<VipsInstance> | null = null;
+let loadedBaseUrl: string | null = null;
 
-const vipsPromise = Vips(vipsConfig);
+function getVips(wasmBaseUrl: string): Promise<VipsInstance> {
+  const baseUrl = new URL("./", wasmBaseUrl).href;
+  if (vipsPromise) {
+    if (loadedBaseUrl !== baseUrl) {
+      throw new Error("The image processor cannot switch asset origins.");
+    }
+    return vipsPromise;
+  }
+
+  // Turbopack can execute this worker from a generated blob URL, where a
+  // root-relative importScripts URL is invalid. The page supplies its fully
+  // qualified origin so every codec and pthread asset has a stable URL.
+  const mainScriptUrl = new URL("vips.js", baseUrl).href;
+  importScripts(mainScriptUrl);
+
+  const vipsConfig: NonNullable<Parameters<typeof VipsFactory>[0]> & {
+    INITIAL_MEMORY: number;
+  } = {
+    // One shared WASM heap is used by libvips and its pthread workers. 512 MiB
+    // leaves enough headroom for high-resolution photos without reserving the
+    // library's 1 GiB browser default.
+    INITIAL_MEMORY: 512 * 1024 * 1024,
+    // JXL and SVG are not accepted inputs, so avoid downloading their plugins.
+    dynamicLibraries: ["vips-heif.wasm"],
+    locateFile: (file) => new URL(file, baseUrl).href,
+    mainScriptUrlOrBlob: mainScriptUrl,
+  };
+
+  loadedBaseUrl = baseUrl;
+  vipsPromise = Vips(vipsConfig);
+  return vipsPromise;
+}
 
 self.onmessage = async ({ data: request }: MessageEvent<ProcessRequest>) => {
-  let vips: Awaited<typeof vipsPromise>;
+  let vips: VipsInstance;
 
   try {
-    vips = await vipsPromise;
+    vips = await getVips(request.wasmBaseUrl);
   } catch (error) {
     const response: ProcessFailure = {
       id: request.id,

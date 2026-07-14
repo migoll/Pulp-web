@@ -22,7 +22,7 @@ type WorkerResponse = WorkerSuccess | WorkerFailure;
 interface PendingRequest {
   resolve: (result: BrowserProcessResult) => void;
   reject: (error: Error) => void;
-  removeAbortListener: () => void;
+  cleanup: () => void;
 }
 
 export interface BrowserProcessResult {
@@ -34,6 +34,11 @@ export interface BrowserProcessResult {
 
 let worker: Worker | null = null;
 const pending = new Map<string, PendingRequest>();
+const WORKER_TIMEOUT_MS = 60_000;
+
+export function getWasmBaseUrl(pageUrl = globalThis.location.href): string {
+  return new URL("/wasm-vips/", pageUrl).href;
+}
 
 export class LocalProcessorUnavailableError extends Error {
   constructor(message = "Local image processing is unavailable in this browser.") {
@@ -47,7 +52,7 @@ function terminateWorker(error: Error) {
   worker = null;
 
   for (const request of pending.values()) {
-    request.removeAbortListener();
+    request.cleanup();
     request.reject(error);
   }
   pending.clear();
@@ -65,7 +70,7 @@ function getWorker(): Worker {
     if (!request) return;
 
     pending.delete(data.id);
-    request.removeAbortListener();
+    request.cleanup();
 
     if (!data.ok) {
       request.reject(
@@ -116,6 +121,7 @@ export async function processImageInBrowser(
 
   const id = crypto.randomUUID();
   const imageWorker = getWorker();
+  const wasmBaseUrl = getWasmBaseUrl();
 
   return new Promise<BrowserProcessResult>((resolve, reject) => {
     const onAbort = () => {
@@ -124,13 +130,24 @@ export async function processImageInBrowser(
       terminateWorker(new DOMException("Processing cancelled", "AbortError"));
     };
 
+    const timeoutId = globalThis.setTimeout(() => {
+      terminateWorker(
+        new LocalProcessorUnavailableError(
+          "The local image processor took too long to start."
+        )
+      );
+    }, WORKER_TIMEOUT_MS);
+
     signal.addEventListener("abort", onAbort, { once: true });
     pending.set(id, {
       resolve,
       reject,
-      removeAbortListener: () => signal.removeEventListener("abort", onAbort),
+      cleanup: () => {
+        globalThis.clearTimeout(timeoutId);
+        signal.removeEventListener("abort", onAbort);
+      },
     });
 
-    imageWorker.postMessage({ id, input, settings }, [input]);
+    imageWorker.postMessage({ id, input, settings, wasmBaseUrl }, [input]);
   });
 }
