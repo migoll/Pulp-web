@@ -7,7 +7,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "bun test"
   },
   "dependencies": {
     "bmp-js": "^0.1.0",
@@ -24,7 +25,8 @@
     "react-dropzone": "^14.4.0",
     "sharp": "^0.34.5",
     "sonner": "^2.0.7",
-    "tailwind-merge": "^3.4.0"
+    "tailwind-merge": "^3.4.0",
+    "wasm-vips": "^0.0.18"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

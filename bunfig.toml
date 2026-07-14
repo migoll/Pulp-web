@@ -23,7 +23,7 @@ allowUnsafe = false
 # Testing (if tests are added)
 [test]
 root = "."
-coverage = ["src"]
+coverage = false
 
 # Performance optimizations for Next.js
 [define]
