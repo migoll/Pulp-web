@@ -3,6 +3,11 @@
 import { useReducer, useCallback, useRef, useEffect } from "react";
 import type { ImageItem, ProcessingSettings, ImageStatus, OutputFormat } from "@/types";
 import { FORMAT_QUALITY_DEFAULTS, FORMAT_EXTENSIONS, MAX_CONCURRENT } from "@/lib/constants";
+import {
+  LocalProcessorUnavailableError,
+  processImageInBrowser,
+} from "@/lib/browser-image-processor";
+import { getResponseError } from "@/lib/response-error";
 import { toast } from "sonner";
 
 function showErrorToast(filename: string, message: string) {
@@ -154,25 +159,50 @@ export function useImageProcessor() {
       dispatch({ type: "UPDATE_IMAGE", id: item.id, updates: { status: "processing" } });
 
       try {
-        const formData = new FormData();
-        formData.append("file", item.file);
-        formData.append("format", settings.format);
-        formData.append("quality", settings.quality.toString());
-        if (settings.maxWidth) formData.append("maxWidth", settings.maxWidth.toString());
-        if (settings.maxHeight) formData.append("maxHeight", settings.maxHeight.toString());
+        let blob: Blob;
+        let processedWidth: number;
+        let processedHeight: number;
+        let processingTimeMs: number;
 
-        const response = await fetch("/api/process", {
-          method: "POST",
-          body: formData,
-          signal,
-        });
+        try {
+          const result = await processImageInBrowser(item.file, settings, signal);
+          blob = result.blob;
+          processedWidth = result.width;
+          processedHeight = result.height;
+          processingTimeMs = result.processingTimeMs;
+        } catch (localError) {
+          if (signal.aborted) return;
 
-        if (!response.ok) {
-          const error = await response.json();
-          throw new Error(error.error || "Processing failed");
+          // Older browsers without cross-origin isolation can still use the
+          // server route for files that fit within their hosting platform.
+          const localUnavailable = localError instanceof LocalProcessorUnavailableError;
+          if (!localUnavailable) throw localError;
+
+          const formData = new FormData();
+          formData.append("file", item.file);
+          formData.append("format", settings.format);
+          formData.append("quality", settings.quality.toString());
+          if (settings.maxWidth) formData.append("maxWidth", settings.maxWidth.toString());
+          if (settings.maxHeight) formData.append("maxHeight", settings.maxHeight.toString());
+
+          const response = await fetch("/api/process", {
+            method: "POST",
+            body: formData,
+            signal,
+          });
+
+          if (!response.ok) throw new Error(await getResponseError(response));
+
+          blob = await response.blob();
+          processedWidth = parseInt(response.headers.get("X-Width") || "0", 10);
+          processedHeight = parseInt(response.headers.get("X-Height") || "0", 10);
+          processingTimeMs = parseInt(
+            response.headers.get("X-Processing-Time-Ms") || "0",
+            10
+          );
         }
 
-        const blob = await response.blob();
+        if (signal.aborted) return;
         const processedUrl = URL.createObjectURL(blob);
 
         dispatch({
@@ -182,10 +212,10 @@ export function useImageProcessor() {
             status: "done",
             processedBlob: blob,
             processedUrl,
-            processedSize: parseInt(response.headers.get("X-Processed-Size") || "0", 10),
-            processedWidth: parseInt(response.headers.get("X-Width") || "0", 10),
-            processedHeight: parseInt(response.headers.get("X-Height") || "0", 10),
-            processingTimeMs: parseInt(response.headers.get("X-Processing-Time-Ms") || "0", 10),
+            processedSize: blob.size,
+            processedWidth,
+            processedHeight,
+            processingTimeMs,
             outputFormat: settings.format,
             filename: getOutputFilename(item.file.name, settings.format),
           },
@@ -232,8 +262,16 @@ export function useImageProcessor() {
         processNext()
       );
 
-      await Promise.all(workers);
-      processingRef.current = false;
+      try {
+        await Promise.all(workers);
+      } finally {
+        // An older cancelled batch must not unlock or clear the controller
+        // belonging to a newer reprocessing run.
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+          processingRef.current = false;
+        }
+      }
     },
     [processImage]
   );

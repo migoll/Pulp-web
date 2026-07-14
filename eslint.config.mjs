@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Prebuilt third-party browser runtime copied from wasm-vips.
+    "public/wasm-vips/**",
   ]),
 ]);
 

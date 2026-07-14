@@ -5,7 +5,7 @@ declare module "heic-decode" {
     width: number;
     height: number;
     /** Decoded pixels in RGBA order, already display-oriented by libheif. */
-    data: ArrayBuffer;
+    data: Uint8ClampedArray;
   }
   function decode(input: { buffer: Buffer | Uint8Array | ArrayBuffer }): Promise<HeicDecodeResult>;
   export default decode;
