@@ -52,13 +52,9 @@ function getVips(wasmBaseUrl: string): Promise<VipsInstance> {
   const mainScriptUrl = new URL("vips.js", baseUrl).href;
   importScripts(mainScriptUrl);
 
-  const vipsConfig: NonNullable<Parameters<typeof VipsFactory>[0]> & {
-    INITIAL_MEMORY: number;
-  } = {
-    // One shared WASM heap is used by libvips and its pthread workers. 512 MiB
-    // leaves enough headroom for high-resolution photos without reserving the
-    // library's 1 GiB browser default.
-    INITIAL_MEMORY: 512 * 1024 * 1024,
+  const vipsConfig: NonNullable<Parameters<typeof VipsFactory>[0]> = {
+    // Do not override INITIAL_MEMORY. The shipped module declares a 1 GiB
+    // minimum, and wasm-vips' matching runtime default must remain in control.
     // JXL and SVG are not accepted inputs, so avoid downloading their plugins.
     dynamicLibraries: ["vips-heif.wasm"],
     locateFile: (file) => new URL(file, baseUrl).href,
